@@ -1,9 +1,4 @@
-import axios from "axios";
-
-const api = axios.create({
-  baseURL: "http://localhost:3000",
-  withCredentials: true,
-});
+import { api } from "../../../shared/apiClient";
 
 export async function register({ email, username, password }) {
   const response = await api.post("/api/auth/register", {
@@ -16,6 +11,16 @@ export async function register({ email, username, password }) {
 
 export async function login({ email, password }) {
   const response = await api.post("/api/auth/login", { email, password });
+  return response.data;
+}
+
+export async function logout() {
+  const response = await api.post("/api/auth/logout");
+  return response.data;
+}
+
+export async function resendVerification({ email }) {
+  const response = await api.post("/api/auth/resend-verification", { email });
   return response.data;
 }
 

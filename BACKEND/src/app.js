@@ -1,30 +1,69 @@
 import express from "express";
 import cookieParser from "cookie-parser";
-import authRouter from "./routes/auth.routes.js";
-import chatRouter from "./routes/chat.routes.js";
 import morgan from "morgan";
 import cors from "cors";
+import helmet from "helmet";
+import mongoose from "mongoose";
+import authRouter from "./routes/auth.routes.js";
+import chatRouter from "./routes/chat.routes.js";
+import { getFrontendUrls, isProduction } from "./config/env.js";
+import { apiLimiter } from "./middleware/rateLimit.middleware.js";
+import { errorHandler, notFoundHandler } from "./middleware/error.middleware.js";
+import { AppError } from "./utils/errors.js";
 
 const app = express();
 
-// Middleware
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(cookieParser());
-app.use(morgan("dev"));
-app.use(cors({
-    origin: "http://localhost:5173",
-    credentials: true,
-    methods: [ "GET", "POST", "PUT", "DELETE" ],
-}))
+if (isProduction()) {
+    app.set("trust proxy", 1);
+}
 
-// Health check
+const allowedOrigins = new Set(getFrontendUrls());
+
+app.use(helmet());
+app.use(
+    cors({
+        origin(origin, callback) {
+            if (!origin || allowedOrigins.has(origin)) {
+                return callback(null, true);
+            }
+            return callback(new AppError("Not allowed by CORS", 403, "CORS_FORBIDDEN"));
+        },
+        credentials: true,
+        methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    })
+);
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+app.use(cookieParser());
+app.use(morgan(isProduction() ? "combined" : "dev"));
+
+const buildHealthPayload = () => {
+    const dbState = mongoose.connection.readyState;
+    const dbStatus = dbState === 1 ? "connected" : dbState === 2 ? "connecting" : "disconnected";
+    return {
+        status: dbState === 1 ? "ok" : "degraded",
+        message: "Server is running",
+        database: dbStatus,
+        uptimeSeconds: Math.floor(process.uptime()),
+        timestamp: new Date().toISOString(),
+    };
+};
+
+// Health checks
 app.get("/", (req, res) => {
-    res.json({ message: "Server is running" });
+    res.json(buildHealthPayload());
 });
 
+app.get("/api/health", (req, res) => {
+    const payload = buildHealthPayload();
+    res.status(payload.status === "ok" ? 200 : 503).json(payload);
+});
+
+app.use("/api", apiLimiter);
 app.use("/api/auth", authRouter);
 app.use("/api/chats", chatRouter);
 
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 export default app;

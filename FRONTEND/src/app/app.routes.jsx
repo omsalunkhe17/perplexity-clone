@@ -1,26 +1,38 @@
+import React from "react";
 import { createBrowserRouter, Navigate } from "react-router";
 import Login from "../features/auth/pages/Login";
 import Register from "../features/auth/pages/Register";
-import Dashboard from "../features/chat/pages/Dashboard";
+import VerifyEmail from "../features/auth/pages/VerifyEmail";
 import Protected from "../features/auth/components/Protected";
+import RootRoute from "./RootRoute";
 
 export const router = createBrowserRouter([
-    {
-        path: "/login",
-        element: <Login />
-    },
-    {
-        path: "/register",
-        element: <Register />
-    },
-    {
-        path: "/",
-        element: <Protected>
-            <Dashboard />
-        </Protected>
-    },
-    {
-        path: "/dashboard",
-        element: <Navigate to="/" replace />
-    }
-])
+  {
+    path: "/",
+    element: <RootRoute />,
+  },
+  {
+    path: "/login",
+    element: <Login />,
+  },
+  {
+    path: "/register",
+    element: <Register />,
+  },
+  {
+    path: "/verify-email",
+    element: <VerifyEmail />,
+  },
+  {
+    path: "/dashboard",
+    element: (
+      <Protected>
+        <Navigate to="/" replace />
+      </Protected>
+    ),
+  },
+  {
+    path: "*",
+    element: <Navigate to="/" replace />,
+  },
+]);

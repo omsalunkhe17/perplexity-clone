@@ -1,7 +1,14 @@
 import { useCallback } from "react";
 import { useDispatch } from "react-redux";
-import { register, login, getMe } from "../service/auth.api";
-import { setUser, setLoading, setError } from "../auth.slice";
+import {
+  register,
+  login,
+  logout,
+  resendVerification,
+  getMe,
+} from "../service/auth.api";
+import { setUser, setLoading, setError, clearAuthError } from "../auth.slice";
+import { resetChatState } from "../../chat/chat.slice";
 
 export function useAuth() {
   const dispatch = useDispatch();
@@ -10,15 +17,20 @@ export function useAuth() {
     async ({ email, username, password }) => {
       try {
         dispatch(setLoading(true));
-        dispatch(setError(null));
+        dispatch(clearAuthError());
         const data = await register({ email, username, password });
-        return { success: true, message: data?.message || "Registration successful" };
+        return {
+          success: true,
+          message:
+            data?.message ||
+            "Registration successful! Please check your email to verify your account.",
+        };
       } catch (error) {
         const errorMsg =
           error.response?.data?.message ||
           error.response?.data?.errors?.[0]?.msg ||
           "Registration failed";
-        dispatch(setError(errorMsg));
+        dispatch(setError({ message: errorMsg, code: error.response?.data?.code || null }));
         return { success: false, error: errorMsg };
       } finally {
         dispatch(setLoading(false));
@@ -31,7 +43,7 @@ export function useAuth() {
     async ({ email, password }) => {
       try {
         dispatch(setLoading(true));
-        dispatch(setError(null));
+        dispatch(clearAuthError());
         const data = await login({ email, password });
         dispatch(setUser(data.user));
         return { success: true, user: data.user };
@@ -40,8 +52,9 @@ export function useAuth() {
           err.response?.data?.message ||
           err.response?.data?.errors?.[0]?.msg ||
           "Login failed";
-        dispatch(setError(errorMsg));
-        return { success: false, error: errorMsg };
+        const code = err.response?.data?.code || null;
+        dispatch(setError({ message: errorMsg, code }));
+        return { success: false, error: errorMsg, code };
       } finally {
         dispatch(setLoading(false));
       }
@@ -49,12 +62,43 @@ export function useAuth() {
     [dispatch],
   );
 
+  const handleLogout = useCallback(async () => {
+    try {
+      await logout();
+    } catch {
+      // Clear local session state even if network logout fails.
+    } finally {
+      dispatch(setUser(null));
+      dispatch(clearAuthError());
+      dispatch(resetChatState());
+    }
+  }, [dispatch]);
+
+  const handleResendVerification = useCallback(async (email) => {
+    try {
+      const data = await resendVerification({ email });
+      return {
+        success: true,
+        message:
+          data?.message ||
+          "If an unverified account exists for that email, a verification link has been sent.",
+      };
+    } catch (err) {
+      return {
+        success: false,
+        error:
+          err.response?.data?.message ||
+          "Unable to resend verification email right now.",
+      };
+    }
+  }, []);
+
   const handleGetMe = useCallback(async () => {
     try {
       dispatch(setLoading(true));
       const data = await getMe();
       dispatch(setUser(data.user));
-      dispatch(setError(null));
+      dispatch(clearAuthError());
       return { success: true, user: data.user };
     } catch (err) {
       dispatch(setUser(null));
@@ -63,7 +107,7 @@ export function useAuth() {
           err.response?.data?.message || "Failed to fetch user data";
         dispatch(setError(errorMsg));
       } else {
-        dispatch(setError(null));
+        dispatch(clearAuthError());
       }
       return { success: false };
     } finally {
@@ -74,6 +118,9 @@ export function useAuth() {
   return {
     handleRegister,
     handleLogin,
+    handleLogout,
+    handleResendVerification,
     handleGetMe,
+    clearError: useCallback(() => dispatch(clearAuthError()), [dispatch]),
   };
 }
