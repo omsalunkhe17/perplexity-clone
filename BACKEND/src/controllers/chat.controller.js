@@ -1,4 +1,5 @@
 import {
+    cleanGeneratedTitle,
     generateResponse,
     generateChatTitle,
     streamResponse,
@@ -21,13 +22,15 @@ function serializeChat(chat) {
     };
 }
 
-async function resolveOrCreateChat({ chatId, userId, firstMessage }) {
+async function resolveOrCreateChat({ chatId, userId, firstMessage, deferTitle = false }) {
     if (chatId) {
         const existing = await chatModel.findOne({ _id: chatId, user: userId });
         return { chat: existing, isNewChat: false };
     }
 
-    const title = await generateChatTitle(firstMessage);
+    const title = deferTitle
+        ? cleanGeneratedTitle("", firstMessage)
+        : await generateChatTitle(firstMessage);
     const created = await chatModel.create({ user: userId, title });
     return { chat: created, isNewChat: true };
 }
@@ -56,7 +59,8 @@ export async function sendMessage(req, res) {
 
     const messages = await messageModel
         .find({ chat: chat._id })
-        .sort({ createdAt: 1 });
+        .sort({ createdAt: 1 })
+        .lean();
 
     const result = await generateResponse(messages, { chat });
 
@@ -83,11 +87,13 @@ export async function sendMessage(req, res) {
 export async function streamMessage(req, res) {
     const { message, chat: chatId } = req.body;
 
-    // Validate ownership or create chat BEFORE opening SSE headers.
+    // Validate ownership or create chat immediately (deferring LLM title generation
+    // so streaming starts without waiting for an extra sequential AI call).
     const { chat, isNewChat } = await resolveOrCreateChat({
         chatId,
         userId: req.user.id,
         firstMessage: message,
+        deferTitle: true,
     });
 
     if (!chat) {
@@ -96,6 +102,10 @@ export async function streamMessage(req, res) {
             message: "Chat not found",
         });
     }
+
+    const titlePromise = isNewChat
+        ? generateChatTitle(message).catch(() => chat.title)
+        : null;
 
     const abortController = new AbortController();
     let clientClosed = false;
@@ -162,6 +172,12 @@ export async function streamMessage(req, res) {
 
         if (!aiMessageSaved) {
             aiMessageSaved = true;
+
+            const refinedTitle = titlePromise ? await titlePromise : null;
+            if (refinedTitle && refinedTitle !== chat.title) {
+                chat.title = refinedTitle;
+            }
+
             const aiMessage = await messageModel.create({
                 chat: chat._id,
                 content: result.content,
@@ -199,7 +215,8 @@ export async function getChats(req, res) {
     const chats = await chatModel
         .find({ user: req.user.id })
         .sort({ updatedAt: -1 })
-        .select("_id title createdAt updatedAt");
+        .select("_id title createdAt updatedAt")
+        .lean();
 
     res.status(200).json({
         success: true,
@@ -211,10 +228,13 @@ export async function getChats(req, res) {
 export async function getMessages(req, res) {
     const { chatId } = req.params;
 
-    const chat = await chatModel.findOne({
-        _id: chatId,
-        user: req.user.id,
-    });
+    const chat = await chatModel
+        .findOne({
+            _id: chatId,
+            user: req.user.id,
+        })
+        .select("_id")
+        .lean();
 
     if (!chat) {
         return res.status(404).json({
@@ -225,7 +245,8 @@ export async function getMessages(req, res) {
 
     const messages = await messageModel
         .find({ chat: chatId })
-        .sort({ createdAt: 1 });
+        .sort({ createdAt: 1 })
+        .lean();
 
     res.status(200).json({
         success: true,

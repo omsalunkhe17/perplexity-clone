@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { memo, useState } from "react";
 import BrandLogo from "../../../shared/BrandLogo";
 
 const ChatSidebar = ({
@@ -225,4 +225,4 @@ const ChatSidebar = ({
   );
 };
 
-export default ChatSidebar;
+export default memo(ChatSidebar);

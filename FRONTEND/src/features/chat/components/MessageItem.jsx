@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { memo, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import SourceCards from "./SourceCards";
@@ -231,4 +231,4 @@ const MessageItem = ({ message, statusText }) => {
   );
 };
 
-export default MessageItem;
+export default memo(MessageItem);

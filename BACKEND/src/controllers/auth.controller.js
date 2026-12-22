@@ -42,6 +42,7 @@ export async function register(req, res) {
     });
 
     if (existingUser) {
+        console.warn("[auth] register rejected: email or username already exists");
         return res.status(400).json({
             message: "User with this email or username already exists",
             success: false,
@@ -52,7 +53,8 @@ export async function register(req, res) {
     const user = await userModel.create({ username, email, password });
 
     const emailVerificationToken = signEmailVerificationToken(user.email);
-    const verificationUrl = `${getBackendUrl()}/api/auth/verify-email?token=${encodeURIComponent(emailVerificationToken)}`;
+    const backendUrl = getBackendUrl();
+    const verificationUrl = `${backendUrl}/api/auth/verify-email?token=${encodeURIComponent(emailVerificationToken)}`;
 
     try {
         await sendEmail({
@@ -64,9 +66,15 @@ export async function register(req, res) {
             }),
             text: `Hi ${user.username}, verify your email using this link (expires in 15 minutes): ${verificationUrl}`,
         });
+        console.log(`[auth] user registered and verification email queued (origin: ${backendUrl})`);
     } catch (err) {
         // Avoid leaving an unreachable unverified account if email dispatch fails.
-        await userModel.findByIdAndDelete(user._id);
+        console.error(`[auth] register email failed (${err.code || err.name}); rolling back user record`);
+        try {
+            await userModel.findByIdAndDelete(user._id);
+        } catch (rollbackErr) {
+            console.error("[auth] failed to rollback unverified user:", rollbackErr.message);
+        }
         throw err;
     }
 
@@ -93,6 +101,7 @@ export async function login(req, res) {
     const user = await userModel.findOne({ email });
 
     if (!user) {
+        console.warn("[auth] login failed: user not found");
         return res.status(401).json({
             message: "Invalid email or password",
             success: false,
@@ -103,6 +112,7 @@ export async function login(req, res) {
     const isPasswordMatch = await user.comparePassword(password);
 
     if (!isPasswordMatch) {
+        console.warn("[auth] login failed: password mismatch");
         return res.status(401).json({
             message: "Invalid email or password",
             success: false,
@@ -111,6 +121,7 @@ export async function login(req, res) {
     }
 
     if (!user.verified) {
+        console.warn("[auth] login blocked: email not verified");
         return res.status(403).json({
             message: "Please verify your email before logging in",
             success: false,
@@ -209,6 +220,7 @@ export async function verifyEmail(req, res) {
     };
 
     if (!token || typeof token !== "string") {
+        console.warn("[auth] verify-email failed: missing token");
         return respond(400, "invalid", "Verification token is missing.");
     }
 
@@ -216,12 +228,14 @@ export async function verifyEmail(req, res) {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
         if (!decoded?.email || (decoded.type && decoded.type !== "email_verification")) {
+            console.warn("[auth] verify-email failed: invalid token payload/type");
             return respond(400, "invalid", "Invalid verification token.");
         }
 
         const user = await userModel.findOne({ email: decoded.email });
 
         if (!user) {
+            console.warn("[auth] verify-email failed: user not found for token");
             return respond(400, "invalid", "Invalid verification token.");
         }
 
@@ -232,9 +246,11 @@ export async function verifyEmail(req, res) {
         user.verified = true;
         await user.save();
 
+        console.log("[auth] email verified successfully");
         return respond(200, "success", "Your email has been verified successfully.");
     } catch (err) {
         const statusKey = err.name === "TokenExpiredError" ? "expired" : "invalid";
+        console.warn(`[auth] verify-email failed: ${err.name}`);
         const message =
             err.name === "TokenExpiredError"
                 ? "Verification link has expired. Please request a new one."

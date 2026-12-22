@@ -40,7 +40,9 @@ export function errorHandler(err, req, res, next) {
     }
 
     if (statusCode >= 500) {
-        console.error(`[error] ${req.method} ${req.originalUrl}:`, err.name, err.message);
+        console.error(`[error] ${req.method} ${req.originalUrl} -> ${statusCode} ${code}:`, err.name, err.message);
+    } else if (statusCode === 403 || statusCode === 409) {
+        console.warn(`[warn] ${req.method} ${req.originalUrl} -> ${statusCode} ${code}: ${message}`);
     }
 
     res.status(statusCode).json({

@@ -5,9 +5,9 @@ import BrandLogo from "../../../shared/BrandLogo";
 
 const Protected = ({ children }) => {
   const user = useSelector((state) => state.auth.user);
-  const loading = useSelector((state) => state.auth.loading);
+  const initializing = useSelector((state) => state.auth.initializing);
 
-  if (loading) {
+  if (initializing) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#07090f] text-zinc-300">
         <BrandLogo size="lg" />

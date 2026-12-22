@@ -1,10 +1,27 @@
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate } from "react-router";
-import Login from "../features/auth/pages/Login";
-import Register from "../features/auth/pages/Register";
-import VerifyEmail from "../features/auth/pages/VerifyEmail";
 import Protected from "../features/auth/components/Protected";
 import RootRoute from "./RootRoute";
+import BrandLogo from "../shared/BrandLogo";
+
+const Login = lazy(() => import("../features/auth/pages/Login"));
+const Register = lazy(() => import("../features/auth/pages/Register"));
+const VerifyEmail = lazy(() => import("../features/auth/pages/VerifyEmail"));
+
+const withSuspense = (element) => (
+  <Suspense
+    fallback={
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#07090f] text-zinc-300">
+        <BrandLogo size="lg" />
+        <div className="h-1.5 w-32 overflow-hidden rounded-full bg-zinc-800">
+          <div className="h-full w-1/2 animate-pulse rounded-full bg-[#31b8c6]" />
+        </div>
+      </div>
+    }
+  >
+    {element}
+  </Suspense>
+);
 
 export const router = createBrowserRouter([
   {
@@ -13,15 +30,15 @@ export const router = createBrowserRouter([
   },
   {
     path: "/login",
-    element: <Login />,
+    element: withSuspense(<Login />),
   },
   {
     path: "/register",
-    element: <Register />,
+    element: withSuspense(<Register />),
   },
   {
     path: "/verify-email",
-    element: <VerifyEmail />,
+    element: withSuspense(<VerifyEmail />),
   },
   {
     path: "/dashboard",

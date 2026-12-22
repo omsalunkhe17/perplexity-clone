@@ -114,6 +114,12 @@ export function classifyProviderError(err, provider = getAIProvider()) {
     const msg = String(err?.message || "").toLowerCase();
     const label = provider.toUpperCase();
 
+    console.error(`[ai] ${label} provider error:`, {
+        status: status || null,
+        name: err?.name || "Error",
+        reason: String(err?.message || "Unknown error").slice(0, 220),
+    });
+
     if (status === 429 || msg.includes("rate limit") || msg.includes("quota") || msg.includes("too many requests")) {
         return new AppError(
             `${label} rate limit or quota exceeded. Please wait a moment and try again.`,

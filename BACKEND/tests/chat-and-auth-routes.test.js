@@ -72,11 +72,21 @@ describe("HTTP Routes: Auth, Security & IDOR Protections", () => {
         await new Promise((resolve) => server.close(resolve));
     });
 
-    it("GET /api/health responds with health JSON", async () => {
+    it("GET /api/health responds with health JSON and disables ETag/caching", async () => {
         const res = await apiRequest("/api/health");
         assert.ok(res.status === 200 || res.status === 503);
         assert.equal(res.json.message, "Server is running");
         assert.ok(["connected", "connecting", "disconnected"].includes(res.json.database));
+        assert.equal(res.headers.get("etag"), null);
+        assert.match(res.headers.get("cache-control") || "", /no-store/);
+    });
+
+    it("rejects unauthorized CORS origins with 403 and allows configured origin", async () => {
+        const rejected = await apiRequest("/api/health", {
+            headers: { Origin: "https://evil.example.com" },
+        });
+        assert.equal(rejected.status, 403);
+        assert.equal(rejected.json.code, "CORS_FORBIDDEN");
     });
 
     it("protects private auth and chat endpoints when unauthenticated", async () => {

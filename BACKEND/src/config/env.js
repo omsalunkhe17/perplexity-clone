@@ -16,7 +16,7 @@ export function getPrimaryFrontendUrl() {
 
 export function getBackendUrl() {
     if (process.env.BACKEND_URL) {
-        return process.env.BACKEND_URL.trim().replace(/\/+$/, "");
+        return process.env.BACKEND_URL.trim().replace(/\/+$/, "").replace(/\/api$/i, "");
     }
     const port = process.env.PORT || 3000;
     return `http://localhost:${port}`;
@@ -87,19 +87,32 @@ export function validateEnv() {
         warnings.push("TAVILY_API_KEY is not set; web search tool will be unavailable.");
     }
 
-    const hasMailConfig =
-        process.env.GOOGLE_USER &&
-        process.env.GOOGLE_CLIENT_ID &&
-        process.env.GOOGLE_CLIENT_SECRET &&
-        process.env.GOOGLE_REFRESH_TOKEN;
-    if (!hasMailConfig) {
+    const requiredMailVars = [
+        "GOOGLE_USER",
+        "GOOGLE_CLIENT_ID",
+        "GOOGLE_CLIENT_SECRET",
+        "GOOGLE_REFRESH_TOKEN",
+    ];
+    const missingMailVars = requiredMailVars.filter((name) => !process.env[name]);
+    if (missingMailVars.length > 0) {
         warnings.push(
-            "Gmail OAuth2 environment variables are incomplete; email verification sending will fail."
+            `Gmail OAuth2 variables missing (${missingMailVars.join(", ")}); email verification sending will fail.`
         );
     }
 
+    const frontendUrls = getFrontendUrls();
+    const hasHttpsFrontend = frontendUrls.some((url) => url.startsWith("https://"));
+
     if (isProduction() && !process.env.FRONTEND_URL) {
         warnings.push("FRONTEND_URL is not set in production; CORS defaults to localhost.");
+    }
+    if (isProduction() && !process.env.BACKEND_URL) {
+        warnings.push("BACKEND_URL is not set in production; email verification links will default to localhost.");
+    }
+    if (!isProduction() && hasHttpsFrontend) {
+        warnings.push(
+            "FRONTEND_URL uses https:// while NODE_ENV is not 'production'; cross-origin cookies require NODE_ENV=production (Secure + SameSite=None)."
+        );
     }
 
     for (const warning of warnings) {

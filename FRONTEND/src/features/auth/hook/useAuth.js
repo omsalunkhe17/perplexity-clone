@@ -7,8 +7,17 @@ import {
   resendVerification,
   getMe,
 } from "../service/auth.api";
-import { setUser, setLoading, setError, clearAuthError } from "../auth.slice";
+import {
+  setUser,
+  setInitializing,
+  setLoading,
+  setError,
+  clearAuthError,
+} from "../auth.slice";
 import { resetChatState } from "../../chat/chat.slice";
+
+// Prevent duplicate concurrent /api/auth/get-me calls (e.g. StrictMode double-mount).
+let inFlightGetMePromise = null;
 
 export function useAuth() {
   const dispatch = useDispatch();
@@ -29,6 +38,7 @@ export function useAuth() {
         const errorMsg =
           error.response?.data?.message ||
           error.response?.data?.errors?.[0]?.msg ||
+          error.message ||
           "Registration failed";
         dispatch(setError({ message: errorMsg, code: error.response?.data?.code || null }));
         return { success: false, error: errorMsg };
@@ -51,6 +61,7 @@ export function useAuth() {
         const errorMsg =
           err.response?.data?.message ||
           err.response?.data?.errors?.[0]?.msg ||
+          err.message ||
           "Login failed";
         const code = err.response?.data?.code || null;
         dispatch(setError({ message: errorMsg, code }));
@@ -88,31 +99,41 @@ export function useAuth() {
         success: false,
         error:
           err.response?.data?.message ||
+          err.message ||
           "Unable to resend verification email right now.",
       };
     }
   }, []);
 
   const handleGetMe = useCallback(async () => {
-    try {
-      dispatch(setLoading(true));
-      const data = await getMe();
-      dispatch(setUser(data.user));
-      dispatch(clearAuthError());
-      return { success: true, user: data.user };
-    } catch (err) {
-      dispatch(setUser(null));
-      if (err.response?.status !== 401) {
-        const errorMsg =
-          err.response?.data?.message || "Failed to fetch user data";
-        dispatch(setError(errorMsg));
-      } else {
-        dispatch(clearAuthError());
-      }
-      return { success: false };
-    } finally {
-      dispatch(setLoading(false));
+    if (inFlightGetMePromise) {
+      return inFlightGetMePromise;
     }
+
+    inFlightGetMePromise = (async () => {
+      try {
+        dispatch(setInitializing(true));
+        const data = await getMe();
+        dispatch(setUser(data.user));
+        dispatch(clearAuthError());
+        return { success: true, user: data.user };
+      } catch (err) {
+        dispatch(setUser(null));
+        if (err.response?.status !== 401) {
+          const errorMsg =
+            err.response?.data?.message || "Failed to fetch user data";
+          dispatch(setError(errorMsg));
+        } else {
+          dispatch(clearAuthError());
+        }
+        return { success: false };
+      } finally {
+        dispatch(setInitializing(false));
+        inFlightGetMePromise = null;
+      }
+    })();
+
+    return inFlightGetMePromise;
   }, [dispatch]);
 
   return {

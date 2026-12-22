@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { useChat } from "../hook/useChat";
 import { useAuth } from "../../auth/hook/useAuth";
@@ -29,6 +29,7 @@ const Dashboard = () => {
   const [chatInput, setChatInput] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const messagesEndRef = useRef(null);
+  const hasLoadedChatsRef = useRef(false);
 
   const user = useSelector((state) => state.auth.user);
   const chats = useSelector((state) => state.chat.chats);
@@ -43,8 +44,16 @@ const Dashboard = () => {
   const lastMessageContent = activeMessages[activeMessages.length - 1]?.content || "";
 
   useEffect(() => {
+    if (hasLoadedChatsRef.current) return;
+    hasLoadedChatsRef.current = true;
     handleGetChats();
   }, [handleGetChats]);
+
+  const closeSidebar = useCallback(() => setSidebarOpen(false), []);
+  const handleSelectChat = useCallback(
+    (chatId) => handleOpenChat(chatId, chats),
+    [handleOpenChat, chats],
+  );
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -85,9 +94,9 @@ const Dashboard = () => {
           currentChatId={currentChatId}
           user={user}
           isOpen={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
+          onClose={closeSidebar}
           onNewChat={handleNewChat}
-          onSelectChat={(chatId) => handleOpenChat(chatId, chats)}
+          onSelectChat={handleSelectChat}
           onRenameChat={handleRenameChat}
           onDeleteChat={handleDeleteChat}
           onLogout={handleLogout}

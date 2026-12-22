@@ -10,6 +10,7 @@ const Login = () => {
   const [resendState, setResendState] = useState({ loading: false, message: "", error: "" });
 
   const user = useSelector((state) => state.auth.user);
+  const initializing = useSelector((state) => state.auth.initializing);
   const loading = useSelector((state) => state.auth.loading);
   const error = useSelector((state) => state.auth.error);
   const errorCode = useSelector((state) => state.auth.errorCode);
@@ -42,7 +43,7 @@ const Login = () => {
     }
   };
 
-  if (!loading && user) {
+  if (!initializing && user) {
     return <Navigate to="/" replace />;
   }
 

@@ -15,6 +15,7 @@ export function authUser(req, res, next) {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
         if (!decoded?.id || (decoded.type && decoded.type !== "auth")) {
+            console.warn(`[auth] rejected token with invalid type/payload on ${req.method} ${req.originalUrl}`);
             return res.status(401).json({
                 message: "Unauthorized",
                 success: false,
@@ -24,7 +25,8 @@ export function authUser(req, res, next) {
 
         req.user = decoded;
         next();
-    } catch {
+    } catch (err) {
+        console.warn(`[auth] token verification failed (${err.name}) on ${req.method} ${req.originalUrl}`);
         return res.status(401).json({
             message: "Unauthorized",
             success: false,

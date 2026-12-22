@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { getDomainLabel, sanitizeExternalUrl } from "../../../shared/apiClient";
 
 const SourceCards = ({ sources = [] }) => {
@@ -45,4 +45,4 @@ const SourceCards = ({ sources = [] }) => {
   );
 };
 
-export default SourceCards;
+export default memo(SourceCards);

@@ -13,6 +13,9 @@ import { AppError } from "./utils/errors.js";
 
 const app = express();
 
+// Prevent stale 304 Not Modified responses on dynamic API endpoints.
+app.set("etag", false);
+
 if (isProduction()) {
     app.set("trust proxy", 1);
 }
@@ -26,6 +29,7 @@ app.use(
             if (!origin || allowedOrigins.has(origin)) {
                 return callback(null, true);
             }
+            console.warn(`[cors] rejected origin: ${origin}`);
             return callback(new AppError("Not allowed by CORS", 403, "CORS_FORBIDDEN"));
         },
         credentials: true,
@@ -36,6 +40,13 @@ app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
 app.use(morgan(isProduction() ? "combined" : "dev"));
+
+const noCacheApi = (req, res, next) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
+    next();
+};
 
 const buildHealthPayload = () => {
     const dbState = mongoose.connection.readyState;
@@ -50,16 +61,16 @@ const buildHealthPayload = () => {
 };
 
 // Health checks
-app.get("/", (req, res) => {
+app.get("/", noCacheApi, (req, res) => {
     res.json(buildHealthPayload());
 });
 
-app.get("/api/health", (req, res) => {
+app.get("/api/health", noCacheApi, (req, res) => {
     const payload = buildHealthPayload();
     res.status(payload.status === "ok" ? 200 : 503).json(payload);
 });
 
-app.use("/api", apiLimiter);
+app.use("/api", noCacheApi, apiLimiter);
 app.use("/api/auth", authRouter);
 app.use("/api/chats", chatRouter);
 

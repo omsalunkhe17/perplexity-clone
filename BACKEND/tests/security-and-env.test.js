@@ -2,6 +2,7 @@ import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import jwt from "jsonwebtoken";
 import {
+    getBackendUrl,
     getClearCookieOptions,
     getCookieOptions,
     validateEnv,
@@ -77,6 +78,14 @@ describe("Environment, Security & Error Helpers", () => {
             escapeHtml(`<script>"alert('x')" & y</script>`),
             "&lt;script&gt;&quot;alert(&#39;x&#39;)&quot; &amp; y&lt;/script&gt;"
         );
+    });
+
+    it("getBackendUrl strips trailing slashes and /api suffix", () => {
+        process.env.BACKEND_URL = "https://perplexity-clone-g3z3.onrender.com/api/";
+        assert.equal(getBackendUrl(), "https://perplexity-clone-g3z3.onrender.com");
+
+        process.env.BACKEND_URL = "https://perplexity-clone-g3z3.onrender.com/";
+        assert.equal(getBackendUrl(), "https://perplexity-clone-g3z3.onrender.com");
     });
 
     it("cookie options harden cross-origin cookies in production", () => {
