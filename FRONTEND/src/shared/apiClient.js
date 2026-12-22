@@ -1,12 +1,14 @@
 import axios from "axios";
 
-// Defensively strip trailing slashes and a trailing /api suffix so endpoints never become /api/api/...
-export const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000"
-)
-  .trim()
-  .replace(/\/+$/, "")
-  .replace(/\/api$/i, "");
+const rawApiUrl = (import.meta.env.VITE_API_URL ?? "").trim();
+
+// Production uses same-origin relative /api requests via the Vercel rewrite;
+// local development falls back to http://localhost:3000 when VITE_API_URL is unset.
+export const API_BASE_URL = rawApiUrl
+  ? rawApiUrl.replace(/\/+$/, "").replace(/\/api$/i, "")
+  : import.meta.env.DEV
+    ? "http://localhost:3000"
+    : "";
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
