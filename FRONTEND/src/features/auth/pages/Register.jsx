@@ -4,6 +4,7 @@ import { useAuth } from "../hook/useAuth";
 import { useSelector } from "react-redux";
 import BrandLogo from "../../../shared/BrandLogo";
 import GoogleAuthButton from "../components/GoogleAuthButton";
+import LegalFooter from "../../../shared/LegalFooter";
 
 const Register = () => {
   const [username, setUsername] = useState("");
@@ -198,6 +199,8 @@ const Register = () => {
             </Link>
           </p>
         </div>
+
+        <LegalFooter className="mt-8" />
       </div>
     </section>
   );

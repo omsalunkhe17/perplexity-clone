@@ -7,6 +7,8 @@ import BrandLogo from "../shared/BrandLogo";
 const Login = lazy(() => import("../features/auth/pages/Login"));
 const Register = lazy(() => import("../features/auth/pages/Register"));
 const VerifyEmail = lazy(() => import("../features/auth/pages/VerifyEmail"));
+const PrivacyPolicy = lazy(() => import("../features/legal/pages/PrivacyPolicy"));
+const TermsOfService = lazy(() => import("../features/legal/pages/TermsOfService"));
 
 const withSuspense = (element) => (
   <Suspense
@@ -39,6 +41,14 @@ export const router = createBrowserRouter([
   {
     path: "/verify-email",
     element: withSuspense(<VerifyEmail />),
+  },
+  {
+    path: "/privacy-policy",
+    element: withSuspense(<PrivacyPolicy />),
+  },
+  {
+    path: "/terms",
+    element: withSuspense(<TermsOfService />),
   },
   {
     path: "/dashboard",

@@ -4,6 +4,7 @@ import { useAuth } from "../hook/useAuth";
 import { useSelector } from "react-redux";
 import BrandLogo from "../../../shared/BrandLogo";
 import GoogleAuthButton from "../components/GoogleAuthButton";
+import LegalFooter from "../../../shared/LegalFooter";
 
 const OAUTH_ERROR_MESSAGES = {
   google_cancelled: "Google sign-in was cancelled. You can try again anytime.",
@@ -168,6 +169,8 @@ const Login = () => {
             </Link>
           </p>
         </div>
+
+        <LegalFooter className="mt-8" />
       </div>
     </section>
   );

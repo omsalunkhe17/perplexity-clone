@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router";
 import BrandLogo from "../../../shared/BrandLogo";
+import LegalFooter from "../../../shared/LegalFooter";
 
 const EXAMPLE_TOPICS = [
   { label: "Deep explanations", query: "How do React Server Components differ from client components?" },
@@ -104,6 +105,8 @@ const Home = () => {
           ))}
         </section>
       </main>
+
+      <LegalFooter className="border-t border-zinc-900 px-6 py-8" />
     </div>
   );
 };
