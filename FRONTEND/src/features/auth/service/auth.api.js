@@ -1,4 +1,8 @@
-import { api } from "../../../shared/apiClient";
+import { API_BASE_URL, api } from "../../../shared/apiClient";
+
+export function getGoogleLoginUrl() {
+  return `${API_BASE_URL}/api/auth/google`;
+}
 
 export async function register({ email, username, password }) {
   const response = await api.post("/api/auth/register", {

@@ -3,6 +3,7 @@ import { Link, Navigate } from "react-router";
 import { useAuth } from "../hook/useAuth";
 import { useSelector } from "react-redux";
 import BrandLogo from "../../../shared/BrandLogo";
+import GoogleAuthButton from "../components/GoogleAuthButton";
 
 const Register = () => {
   const [username, setUsername] = useState("");
@@ -109,7 +110,17 @@ const Register = () => {
             </div>
           )}
 
-          <form onSubmit={submitForm} className="mt-6 space-y-4">
+          <div className="mt-6">
+            <GoogleAuthButton label="Continue with Google" />
+          </div>
+
+          <div className="my-5 flex items-center gap-3 text-xs text-zinc-500">
+            <div className="h-px flex-1 bg-zinc-800" />
+            <span>or register with email</span>
+            <div className="h-px flex-1 bg-zinc-800" />
+          </div>
+
+          <form onSubmit={submitForm} className="space-y-4">
             <div>
               <label
                 htmlFor="username"

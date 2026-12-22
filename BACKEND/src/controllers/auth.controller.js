@@ -2,12 +2,65 @@ import userModel from "../models/user.model.js";
 import jwt from "jsonwebtoken";
 import { sendEmail } from "../services/mail.service.js";
 import {
+    buildGoogleAuthUrl,
+    exchangeCodeAndVerifyIdToken,
+    generateOAuthState,
+    generateUniqueUsername,
+    isGoogleOAuthConfigured,
+    verifyOAuthState,
+} from "../services/googleAuth.service.js";
+import {
     getBackendUrl,
     getClearCookieOptions,
+    getClearOAuthStateCookieOptions,
     getCookieOptions,
+    getOAuthStateCookieOptions,
     getPrimaryFrontendUrl,
 } from "../config/env.js";
 import { escapeHtml } from "../utils/errors.js";
+
+function issueAuthCookie(res, user) {
+    const token = jwt.sign(
+        {
+            id: user._id,
+            username: user.username,
+            type: "auth",
+        },
+        process.env.JWT_SECRET,
+        { expiresIn: "7d" }
+    );
+
+    res.cookie("token", token, getCookieOptions());
+    return token;
+}
+
+function getDuplicateKeyField(err) {
+    if (err?.code !== 11000) return null;
+    if (err.keyPattern && typeof err.keyPattern === "object") {
+        const key = Object.keys(err.keyPattern)[0];
+        if (key) return key;
+    }
+    if (err.keyValue && typeof err.keyValue === "object") {
+        const key = Object.keys(err.keyValue)[0];
+        if (key) return key;
+    }
+    const msg = String(err.message || "");
+    if (/username/i.test(msg)) return "username";
+    if (/googleId/i.test(msg)) return "googleId";
+    if (/email/i.test(msg)) return "email";
+    return "unknown";
+}
+
+function serializeUser(user) {
+    return {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        verified: user.verified,
+        authProvider: user.authProvider || "local",
+        avatar: user.avatar || "",
+    };
+}
 
 function signEmailVerificationToken(email) {
     return jwt.sign(
@@ -130,27 +183,12 @@ export async function login(req, res) {
         });
     }
 
-    const token = jwt.sign(
-        {
-            id: user._id,
-            username: user.username,
-            type: "auth",
-        },
-        process.env.JWT_SECRET,
-        { expiresIn: "7d" }
-    );
-
-    res.cookie("token", token, getCookieOptions());
+    issueAuthCookie(res, user);
 
     res.status(200).json({
         message: "Login successful",
         success: true,
-        user: {
-            id: user._id,
-            username: user.username,
-            email: user.email,
-            verified: user.verified,
-        },
+        user: serializeUser(user),
     });
 }
 
@@ -189,10 +227,7 @@ export async function getMe(req, res) {
         message: "User details fetched successfully",
         success: true,
         user: {
-            id: user._id,
-            username: user.username,
-            email: user.email,
-            verified: user.verified,
+            ...serializeUser(user),
             createdAt: user.createdAt,
         },
     });
@@ -296,4 +331,165 @@ export async function resendVerificationEmail(req, res) {
         message: genericMessage,
         success: true,
     });
+}
+
+/**
+ * @desc Start Google OAuth 2.0 Authorization Code flow
+ * @route GET /api/auth/google
+ * @access Public
+ */
+export async function googleAuthStart(req, res) {
+    const frontendUrl = getPrimaryFrontendUrl();
+
+    if (!isGoogleOAuthConfigured()) {
+        console.warn("[auth] google OAuth requested but not configured");
+        return res.redirect(302, `${frontendUrl}/login?error=google_not_configured`);
+    }
+
+    const state = generateOAuthState();
+    res.cookie("oauth_state", state, getOAuthStateCookieOptions());
+
+    const authUrl = buildGoogleAuthUrl(state);
+    return res.redirect(302, authUrl);
+}
+
+/**
+ * @desc Handle Google OAuth 2.0 callback, verify ID token, upsert user, issue JWT cookie
+ * @route GET /api/auth/google/callback
+ * @access Public
+ */
+export async function googleAuthCallback(req, res) {
+    const frontendUrl = getPrimaryFrontendUrl();
+    const { code, state, error } = req.query;
+    const cookieState = req.cookies?.oauth_state;
+
+    res.clearCookie("oauth_state", getClearOAuthStateCookieOptions());
+
+    if (error) {
+        console.warn(`[auth] google OAuth cancelled or denied: ${String(error).slice(0, 60)}`);
+        return res.redirect(302, `${frontendUrl}/login?error=google_cancelled`);
+    }
+
+    if (!code || typeof code !== "string") {
+        console.warn("[auth] google OAuth callback missing authorization code");
+        return res.redirect(302, `${frontendUrl}/login?error=google_failed`);
+    }
+
+    if (!verifyOAuthState(state, cookieState)) {
+        console.warn("[auth] google OAuth state mismatch or missing cookie");
+        return res.redirect(302, `${frontendUrl}/login?error=google_state_invalid`);
+    }
+
+    try {
+        const profile = await exchangeCodeAndVerifyIdToken(code);
+
+        let user = await userModel.findOne({ googleId: profile.googleId });
+
+        if (!user) {
+            const existingByEmail = await userModel.findOne({ email: profile.email });
+
+            if (existingByEmail) {
+                if (existingByEmail.googleId && existingByEmail.googleId !== profile.googleId) {
+                    console.warn("[auth] google OAuth rejected: email already linked to a different Google ID");
+                    return res.redirect(302, `${frontendUrl}/login?error=google_account_conflict`);
+                }
+
+                if (!existingByEmail.googleId) {
+                    existingByEmail.googleId = profile.googleId;
+                }
+                if (!existingByEmail.avatar && profile.avatar) {
+                    existingByEmail.avatar = profile.avatar;
+                }
+                if (!existingByEmail.verified) {
+                    // Prevent takeover via an unverified pre-registered password.
+                    existingByEmail.password = undefined;
+                    existingByEmail.authProvider = "google";
+                    existingByEmail.verified = true;
+                }
+                await existingByEmail.save();
+                user = existingByEmail;
+                console.log("[auth] linked existing account to Google OAuth");
+            } else {
+                const MAX_CREATE_ATTEMPTS = 3;
+
+                for (let attempt = 1; attempt <= MAX_CREATE_ATTEMPTS; attempt += 1) {
+                    const username = await generateUniqueUsername({
+                        name: profile.name,
+                        email: profile.email,
+                        findUserByUsername: (candidate) =>
+                            userModel.findOne({ username: candidate }, "_id"),
+                    });
+
+                    try {
+                        user = await userModel.create({
+                            username,
+                            email: profile.email,
+                            googleId: profile.googleId,
+                            authProvider: "google",
+                            avatar: profile.avatar,
+                            verified: true,
+                        });
+                        console.log("[auth] created new verified Google OAuth user");
+                        break;
+                    } catch (createErr) {
+                        const dupField = getDuplicateKeyField(createErr);
+
+                        if (dupField === "username" && attempt < MAX_CREATE_ATTEMPTS) {
+                            console.warn(
+                                `[auth] google user creation username conflict (attempt ${attempt}/${MAX_CREATE_ATTEMPTS}), retrying`
+                            );
+                            continue;
+                        }
+
+                        if (dupField === "googleId") {
+                            const existingByGoogleId = await userModel.findOne({
+                                googleId: profile.googleId,
+                            });
+                            if (existingByGoogleId && existingByGoogleId.email === profile.email) {
+                                user = existingByGoogleId;
+                                console.log("[auth] resolved concurrent Google user creation by googleId");
+                                break;
+                            }
+                            console.warn("[auth] google OAuth duplicate googleId could not be safely resolved");
+                            return res.redirect(302, `${frontendUrl}/login?error=google_account_conflict`);
+                        }
+
+                        if (dupField === "email") {
+                            const racedByEmail = await userModel.findOne({ email: profile.email });
+                            if (
+                                racedByEmail &&
+                                racedByEmail.googleId &&
+                                racedByEmail.googleId !== profile.googleId
+                            ) {
+                                console.warn("[auth] google OAuth concurrent email conflict with different Google ID");
+                                return res.redirect(302, `${frontendUrl}/login?error=google_account_conflict`);
+                            }
+                            if (racedByEmail && racedByEmail.googleId === profile.googleId) {
+                                user = racedByEmail;
+                                console.log("[auth] resolved concurrent Google user creation by email and googleId");
+                                break;
+                            }
+                        }
+
+                        throw createErr;
+                    }
+                }
+            }
+        }
+
+        issueAuthCookie(res, user);
+        return res.redirect(302, `${frontendUrl}/`);
+    } catch (err) {
+        if (err?.code === "GOOGLE_EMAIL_NOT_VERIFIED") {
+            console.warn("[auth] google OAuth rejected: email_verified is false");
+            return res.redirect(302, `${frontendUrl}/login?error=email_not_verified`);
+        }
+
+        console.error("[auth] google OAuth callback failed:", {
+            code: err?.code || null,
+            name: err?.name || "Error",
+            reason: String(err?.message || "Unknown error").slice(0, 180),
+        });
+        return res.redirect(302, `${frontendUrl}/login?error=google_failed`);
+    }
 }

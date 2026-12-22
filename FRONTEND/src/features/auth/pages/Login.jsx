@@ -1,10 +1,22 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate, Navigate } from "react-router";
+import { Link, useNavigate, Navigate, useSearchParams } from "react-router";
 import { useAuth } from "../hook/useAuth";
 import { useSelector } from "react-redux";
 import BrandLogo from "../../../shared/BrandLogo";
+import GoogleAuthButton from "../components/GoogleAuthButton";
+
+const OAUTH_ERROR_MESSAGES = {
+  google_cancelled: "Google sign-in was cancelled. You can try again anytime.",
+  google_state_invalid: "Your Google sign-in session expired. Please try again.",
+  google_not_configured: "Google sign-in is not configured on the server yet.",
+  google_account_conflict: "This email is already linked to a different Google account.",
+  email_not_verified: "Your Google account email address is not verified.",
+  google_failed: "Unable to complete Google sign-in. Please try again.",
+};
 
 const Login = () => {
+  const [searchParams] = useSearchParams();
+  const oauthError = OAUTH_ERROR_MESSAGES[searchParams.get("error")] || "";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [resendState, setResendState] = useState({ loading: false, message: "", error: "" });
@@ -60,9 +72,9 @@ const Login = () => {
             Sign in to continue your research threads.
           </p>
 
-          {error && (
+          {(error || oauthError) && (
             <div className="mt-4 rounded-xl border border-red-500/35 bg-red-950/35 p-3 text-sm text-red-200">
-              <p>{error}</p>
+              <p>{error || oauthError}</p>
               {errorCode === "EMAIL_NOT_VERIFIED" && email.trim() && (
                 <button
                   type="button"
@@ -88,7 +100,17 @@ const Login = () => {
             </div>
           )}
 
-          <form onSubmit={submitForm} className="mt-6 space-y-4">
+          <div className="mt-6">
+            <GoogleAuthButton label="Continue with Google" />
+          </div>
+
+          <div className="my-5 flex items-center gap-3 text-xs text-zinc-500">
+            <div className="h-px flex-1 bg-zinc-800" />
+            <span>or sign in with email</span>
+            <div className="h-px flex-1 bg-zinc-800" />
+          </div>
+
+          <form onSubmit={submitForm} className="space-y-4">
             <div>
               <label
                 htmlFor="email"

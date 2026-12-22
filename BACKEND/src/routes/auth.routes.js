@@ -6,6 +6,8 @@ import {
     logout,
     getMe,
     resendVerificationEmail,
+    googleAuthStart,
+    googleAuthCallback,
 } from "../controllers/auth.controller.js";
 import {
     loginValidator,
@@ -23,5 +25,7 @@ authRouter.post("/resend-verification", resendLimiter, resendVerificationValidat
 authRouter.post("/login", authLimiter, loginValidator, login);
 authRouter.post("/logout", logout);
 authRouter.get("/get-me", authUser, getMe);
+authRouter.get("/google", authLimiter, googleAuthStart);
+authRouter.get("/google/callback", authLimiter, googleAuthCallback);
 
 export default authRouter;

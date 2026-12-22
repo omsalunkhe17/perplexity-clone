@@ -43,6 +43,36 @@ export function getClearCookieOptions() {
     };
 }
 
+export function getGoogleOAuthConfig() {
+    const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim() || "";
+    const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim() || "";
+    const callbackUrl = (
+        process.env.GOOGLE_CALLBACK_URL?.trim() ||
+        `${getBackendUrl()}/api/auth/google/callback`
+    ).replace(/\/+$/, "");
+
+    return { clientId, clientSecret, callbackUrl };
+}
+
+export function getOAuthStateCookieOptions() {
+    return {
+        httpOnly: true,
+        secure: isProduction(),
+        sameSite: "lax",
+        path: "/api/auth/google",
+        maxAge: 10 * 60 * 1000,
+    };
+}
+
+export function getClearOAuthStateCookieOptions() {
+    return {
+        httpOnly: true,
+        secure: isProduction(),
+        sameSite: "lax",
+        path: "/api/auth/google",
+    };
+}
+
 export const SUPPORTED_AI_PROVIDERS = ["groq", "openai", "ollama"];
 export const SUPPORTED_EMAIL_PROVIDERS = ["gmail", "resend"];
 
@@ -119,6 +149,17 @@ export function validateEnv() {
                 `Gmail OAuth2 variables missing (${missingMailVars.join(", ")}); email verification sending will fail.`
             );
         }
+    }
+
+    const googleOAuth = getGoogleOAuthConfig();
+    if (!googleOAuth.clientId || !googleOAuth.clientSecret) {
+        const missingOAuth = [
+            !googleOAuth.clientId ? "GOOGLE_OAUTH_CLIENT_ID" : null,
+            !googleOAuth.clientSecret ? "GOOGLE_OAUTH_CLIENT_SECRET" : null,
+        ].filter(Boolean);
+        warnings.push(
+            `Google OAuth Sign-In variables missing (${missingOAuth.join(", ")}); Google login will be unavailable.`
+        );
     }
 
     const frontendUrls = getFrontendUrls();
