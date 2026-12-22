@@ -1,4 +1,14 @@
 import { isProduction } from "../config/env.js";
+import { AppError } from "../utils/errors.js";
+
+const PUBLIC_5XX_ERROR_CODES = new Set([
+    "EMAIL_NOT_CONFIGURED",
+    "EMAIL_AUTH_FAILED",
+    "EMAIL_OAUTH_EXPIRED",
+    "EMAIL_TIMEOUT",
+    "EMAIL_SEND_FAILED",
+    "EMAIL_PROVIDER_INVALID",
+]);
 
 export function notFoundHandler(req, res) {
     res.status(404).json({
@@ -45,9 +55,14 @@ export function errorHandler(err, req, res, next) {
         console.warn(`[warn] ${req.method} ${req.originalUrl} -> ${statusCode} ${code}: ${message}`);
     }
 
+    const canExposeMessage =
+        statusCode < 500 ||
+        !isProduction() ||
+        (err instanceof AppError && PUBLIC_5XX_ERROR_CODES.has(code));
+
     res.status(statusCode).json({
         success: false,
-        message: statusCode >= 500 && isProduction() ? "Internal server error" : message,
+        message: canExposeMessage ? message : "Internal server error",
         code,
     });
 }

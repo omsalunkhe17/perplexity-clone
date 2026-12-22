@@ -44,9 +44,14 @@ export function getClearCookieOptions() {
 }
 
 export const SUPPORTED_AI_PROVIDERS = ["groq", "openai", "ollama"];
+export const SUPPORTED_EMAIL_PROVIDERS = ["gmail", "resend"];
 
 export function getAIProvider() {
     return (process.env.AI_PROVIDER || "groq").trim().toLowerCase();
+}
+
+export function getEmailProvider() {
+    return (process.env.EMAIL_PROVIDER || "gmail").trim().toLowerCase();
 }
 
 export function validateEnv() {
@@ -87,17 +92,33 @@ export function validateEnv() {
         warnings.push("TAVILY_API_KEY is not set; web search tool will be unavailable.");
     }
 
-    const requiredMailVars = [
-        "GOOGLE_USER",
-        "GOOGLE_CLIENT_ID",
-        "GOOGLE_CLIENT_SECRET",
-        "GOOGLE_REFRESH_TOKEN",
-    ];
-    const missingMailVars = requiredMailVars.filter((name) => !process.env[name]);
-    if (missingMailVars.length > 0) {
-        warnings.push(
-            `Gmail OAuth2 variables missing (${missingMailVars.join(", ")}); email verification sending will fail.`
+    const emailProvider = getEmailProvider();
+    if (!SUPPORTED_EMAIL_PROVIDERS.includes(emailProvider)) {
+        errors.push(
+            `EMAIL_PROVIDER "${emailProvider}" is invalid. Supported values: ${SUPPORTED_EMAIL_PROVIDERS.join(", ")}.`
         );
+    } else if (emailProvider === "resend") {
+        const missingResendVars = ["RESEND_API_KEY", "EMAIL_FROM"].filter(
+            (name) => !process.env[name]?.trim()
+        );
+        if (missingResendVars.length > 0) {
+            warnings.push(
+                `EMAIL_PROVIDER is 'resend' but missing variables (${missingResendVars.join(", ")}); email verification sending will fail.`
+            );
+        }
+    } else {
+        const requiredMailVars = [
+            "GOOGLE_USER",
+            "GOOGLE_CLIENT_ID",
+            "GOOGLE_CLIENT_SECRET",
+            "GOOGLE_REFRESH_TOKEN",
+        ];
+        const missingMailVars = requiredMailVars.filter((name) => !process.env[name]?.trim());
+        if (missingMailVars.length > 0) {
+            warnings.push(
+                `Gmail OAuth2 variables missing (${missingMailVars.join(", ")}); email verification sending will fail.`
+            );
+        }
     }
 
     const frontendUrls = getFrontendUrls();
@@ -123,5 +144,5 @@ export function validateEnv() {
         throw new Error(`Environment validation failed:\n- ${errors.join("\n- ")}`);
     }
 
-    return { provider, warnings };
+    return { provider, emailProvider, warnings };
 }

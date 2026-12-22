@@ -64,6 +64,33 @@ describe("Environment, Security & Error Helpers", () => {
         assert.equal(validateEnv().provider, "ollama");
     });
 
+    it("validateEnv validates EMAIL_PROVIDER and checks only active provider variables", () => {
+        process.env.MONGODB_URI = "mongodb://localhost:27017/test";
+        process.env.JWT_SECRET = "a".repeat(32);
+        process.env.AI_PROVIDER = "groq";
+        process.env.GROQ_API_KEY = "test-key";
+        process.env.TAVILY_API_KEY = "test-key";
+
+        process.env.EMAIL_PROVIDER = "resend";
+        process.env.RESEND_API_KEY = "re_test_key";
+        process.env.EMAIL_FROM = "onboarding@resend.dev";
+        delete process.env.GOOGLE_USER;
+        delete process.env.GOOGLE_CLIENT_ID;
+        delete process.env.GOOGLE_CLIENT_SECRET;
+        delete process.env.GOOGLE_REFRESH_TOKEN;
+
+        const resendResult = validateEnv();
+        assert.equal(resendResult.emailProvider, "resend");
+        assert.ok(!resendResult.warnings.some((w) => w.includes("Gmail")));
+
+        delete process.env.RESEND_API_KEY;
+        const missingResend = validateEnv();
+        assert.ok(missingResend.warnings.some((w) => w.includes("RESEND_API_KEY")));
+
+        process.env.EMAIL_PROVIDER = "invalid-email-provider";
+        assert.throws(() => validateEnv(), /EMAIL_PROVIDER/);
+    });
+
     it("sanitizeUrl permits only http/https URLs", () => {
         assert.equal(sanitizeUrl("https://react.dev/docs"), "https://react.dev/docs");
         assert.equal(sanitizeUrl("http://example.com/path"), "http://example.com/path");
@@ -162,6 +189,17 @@ describe("Environment, Security & Error Helpers", () => {
         assert.equal(resApp.body.code, "AI_RATE_LIMITED");
 
         process.env.NODE_ENV = "production";
+        const resEmail = createMockRes();
+        errorHandler(
+            new AppError("Unable to send verification email right now. Please try again later.", 503, "EMAIL_TIMEOUT"),
+            { method: "POST", originalUrl: "/api/auth/register" },
+            resEmail,
+            () => {}
+        );
+        assert.equal(resEmail.statusCode, 503);
+        assert.equal(resEmail.body.code, "EMAIL_TIMEOUT");
+        assert.equal(resEmail.body.message, "Unable to send verification email right now. Please try again later.");
+
         const res500 = createMockRes();
         errorHandler(
             new Error("sensitive internal stack message"),
